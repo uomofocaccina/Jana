@@ -1,4 +1,4 @@
-Jana 0.10
+Jana 0.11
 Just Another Note Application.
 ===========================
 

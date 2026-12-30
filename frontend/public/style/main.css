@@ -266,6 +266,12 @@ li[data-id] {
     margin-top: 2px;
 }
 
+.note-date {
+    font-size: 8px;
+    color: #6b7280;
+    margin-top: 2px;
+}
+
 /* ===== Editor Nota ===== */
 #notaspace {
     display: none;

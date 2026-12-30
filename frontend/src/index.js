@@ -558,7 +558,7 @@ async function applyNoteBatch(notes) {
                         targetUl.style.display = "none";
                         targetFolderLi.appendChild(targetUl);
                     }
-                    targetUl.appendChild(existing);
+                    placeNote(targetUl, existing, note.timestamp);
                     // Show chevron on the target folder
                     const targetChevron = targetFolderLi.querySelector(".folder-chevron");
                     if (targetChevron) targetChevron.style.visibility = "visible";
@@ -572,6 +572,8 @@ async function applyNoteBatch(notes) {
                         if (sourceChevron) sourceChevron.style.visibility = "hidden";
                     }
                 }
+            } else {
+                placeNote(existing.parentElement, existing, note.timestamp);
             }
         } else {
             const folderLi = document.querySelector(`li[data-id="${note.folder}"]`);
@@ -580,7 +582,7 @@ async function applyNoteBatch(notes) {
                 deferred.push(note);
                 continue;
             }
-            await writeSingleNote(note.folder, note.title, note.id, note.text);
+            await writeSingleNote(note.folder, note.title, note.id, note.text, note.timestamp);
             incrementFolderCounterOfOne(note.folder);
         }
     }
@@ -755,8 +757,9 @@ function handleTouchEnd(event) {
                 const newParentIdDir = targetLi.getAttribute("data-id");
                 const ul = targetLi.querySelector("ul") || document.createElement("ul");
                 targetLi.appendChild(ul);
-                ul.appendChild(draggedElement);
-                updateNotePosition(draggedNoteId, newParentIdDir);
+                const timestamp = transformDateToUnix();
+                placeNote(ul, draggedElement, timestamp);
+                updateNotePosition(draggedNoteId, newParentIdDir, timestamp);
                 countNoteForFolder();
             }
         }
@@ -852,15 +855,16 @@ function handleDrop(event) {
         //writeLogsInPage("Note dropped, new parent:", newParentIdDir);
 
         // Move the dragged note element into the new parent folder
+        const timestamp = transformDateToUnix();
         if (newParent && newParent !== draggedElement) {
             const ul = newParent.querySelector("ul") || document.createElement("ul");
             newParent.appendChild(ul);
-            ul.appendChild(draggedElement);
+            placeNote(ul, draggedElement, timestamp);
         }
 
         // Restore opacity
         draggedElement.style.opacity = "1";
-        updateNotePosition(draggedNoteId, newParentIdDir);
+        updateNotePosition(draggedNoteId, newParentIdDir, timestamp);
 
         // Ideally we'd recalculate only the source and destination folders,
         // but this requires resolving multi-action draggable conflicts first
@@ -965,8 +969,8 @@ function reopenDirectoryElements() {
     });
 }
 
-async function updateNotePosition(itemId, newParentId) {
-    let result = await updateNotePositionDb(itemId, newParentId);
+async function updateNotePosition(itemId, newParentId, timestamp) {
+    let result = await updateNotePositionDb(itemId, newParentId, timestamp);
     if (result) {
         //await changeFolderNoteRest(itemId, newParentId);
         await messageToServiceWorker("syncChangeFolderNote", {
@@ -976,12 +980,13 @@ async function updateNotePosition(itemId, newParentId) {
     }
 }
 
-async function updateNotePositionDb(itemId, newParentId) {
+async function updateNotePositionDb(itemId, newParentId, timestamp) {
     try {
         await jsstoreCon.update({
             in: "Note",
             set: {
                 folder: newParentId,
+                timestamp: timestamp,
             },
             where: {
                 id: itemId,
@@ -995,13 +1000,14 @@ async function updateNotePositionDb(itemId, newParentId) {
     }
 }
 
-async function editNoteDb(id, title, text) {
+async function editNoteDb(id, title, text, timestamp) {
     try {
         await jsstoreCon.update({
             in: "Note",
             set: {
                 title: title,
                 text: text,
+                timestamp: timestamp,
             },
             where: {
                 id: id,
@@ -1204,7 +1210,8 @@ function registerEvents() {
                 return;
             }
 
-            await Promise.all(
+            // Append only once all are built: folder paths resolve at different speeds and would break the order
+            const resultItems = await Promise.all(
                 filtered.map(async (item) => {
                     const div = document.createElement("div");
                     div.classList.add("search-result-item");
@@ -1230,15 +1237,17 @@ function registerEvents() {
                     const rawSearchText = (item.text || "").replace(/<[^>]+>/g, "").trim();
                     textSpan.textContent = rawSearchText.slice(0, 60) + (rawSearchText.length > 60 ? "…" : "");
                     div.appendChild(textSpan);
+                    div.appendChild(createNoteDate(item.timestamp));
 
                             div.onclick = async function () {
                         showOrHideSearchorFolderSpace("note");
                         await noteFromId(item.id);
                     };
 
-                    searchResults.appendChild(div);
+                    return div;
                 })
             );
+            searchResults.replaceChildren(...resultItems);
 
             searchResults.style.maxHeight = "calc(100vh - " + (searchResults.getBoundingClientRect().top + 30) + "px)";
             searchResults.style.overflowY = "auto";
@@ -1311,11 +1320,28 @@ async function writeTitleForDir() {
         let dirId = result[i].folder;
         let title = result[i].title;
         let noteId = result[i].id;
-        await writeSingleNote(dirId, title, noteId, result[i].text);
+        await writeSingleNote(dirId, title, noteId, result[i].text, result[i].timestamp);
     }
 }
 
-async function writeSingleNote(dirId, title, noteId, text) {
+function createNoteDate(timestamp) {
+    const dateDiv = document.createElement("div");
+    dateDiv.className = "note-date";
+    dateDiv.textContent = new Date(timestamp).toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" });
+    return dateDiv;
+}
+
+// Insert (or move) a note into a folder's list, keeping notes sorted by last edit, latest first
+function placeNote(ulElement, noteLi, timestamp) {
+    noteLi.dataset.timestamp = timestamp;
+    noteLi.querySelector(".note-date")?.remove();
+    noteLi.appendChild(createNoteDate(timestamp));
+    const notes = [...ulElement.querySelectorAll(":scope > .noteItem")];
+    const firstOlder = notes.find((li) => li !== noteLi && Number(li.dataset.timestamp) <= timestamp);
+    ulElement.insertBefore(noteLi, firstOlder || null);
+}
+
+async function writeSingleNote(dirId, title, noteId, text, timestamp) {
     //writeLogsInPage("Folder ID:", dirId, "Title:", title);
     // Find the folder li element
     const liData = document.querySelector(`li[data-id='${dirId}']`);
@@ -1363,7 +1389,7 @@ async function writeSingleNote(dirId, title, noteId, text) {
     liElement.addEventListener("touchmove", handleTouchMove, { passive: false });
     liElement.addEventListener("touchend", handleTouchEnd, { passive: false });
     liElement.addEventListener("touchcancel", handleTouchCancel);
-    ulElement.appendChild(liElement);
+    placeNote(ulElement, liElement, timestamp);
 }
 
 async function noteFromId(noteId) {
@@ -1497,14 +1523,15 @@ async function saveNote() {
         if (resultDb) {
             notaid.value = newNote.id;
             // Write the note to the list
-            await writeSingleNote(folderId, notatitle, newNote.id, notatext);
+            await writeSingleNote(folderId, notatitle, newNote.id, notatext, newNote.timestamp);
             // Update folder note counter
             incrementFolderCounterOfOne(folderId);
             await messageToServiceWorker("syncAddNote", newNote);
         }
     } else {
         // Update existing note
-        let resultDb = await editNoteDb(notaid.value, notatitle, notatext);
+        const timestamp = transformDateToUnix();
+        let resultDb = await editNoteDb(notaid.value, notatitle, notatext, timestamp);
         if (resultDb) {
             // Update title and snippet in the list
             const existingLi = document.querySelector(`li[note-id='${notaid.value}']`);
@@ -1521,13 +1548,14 @@ async function saveNote() {
                     snippetSpan.textContent = rawText.slice(0, 60) + (rawText.length > 60 ? "…" : "");
                     existingLi.appendChild(snippetSpan);
                 }
+                placeNote(existingLi.parentElement, existingLi, timestamp);
             }
             let noteData = {
                 id: notaid.value,
                 title: notatitle,
                 text: notatext,
                 folder: folderId,
-                timestamp: transformDateToUnix(),
+                timestamp: timestamp,
                 active: 1,
             };
             //await editNoteRest(noteData);
