@@ -196,7 +196,9 @@ function plainBlocks(node, pos, from, to) {
         if (!isSelected) return [{ node, plain: false }];
         if (node.type === paragraph) return [{ node, plain: true }];
         if (!node.type.spec.code) return [{ node: paragraph.create(null, node.content), plain: true }];
-        return node.textContent.split("\n").map((line) => ({ node: paragraph.create(null, line ? node.type.schema.text(line) : null), plain: true }));
+        // Markdown drops the spaces at the start of a line, and would read what follows as syntax: make them non-breaking
+        const lines = node.textContent.split("\n").map((line) => line.replace(/^[ \t]+/, (indent) => indent.replace(/\t/g, "    ").replace(/ /g, "\u00a0")));
+        return lines.map((line) => ({ node: paragraph.create(null, line ? node.type.schema.text(line) : null), plain: true }));
     }
     if (node.isLeaf || node.type.name === "table") return [{ node, plain: false }];
 
