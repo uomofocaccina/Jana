@@ -1,7 +1,7 @@
 import { transformDateToUnix, getDbSchema, api } from "./sw-modules.js";
 import { Connection } from "jsstore";
 import workerInjector from "jsstore/dist/worker_injector";
-import { precacheAndRoute } from "workbox-precaching";
+import { matchPrecache, precacheAndRoute } from "workbox-precaching";
 
 precacheAndRoute(self.__WB_MANIFEST);
 
@@ -65,7 +65,8 @@ self.addEventListener("activate", async (event) => {
 
 self.addEventListener("fetch", (event) => {
     if (event.request.method !== "GET" || !event.request.url.includes("api")) {
-        event.respondWith(fetch(event.request));
+        const isPage = event.request.mode === "navigate";
+        event.respondWith(isPage ? matchPrecache("/index.html").then((page) => page || fetch(event.request)) : fetch(event.request));
         return;
     }
 

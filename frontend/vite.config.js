@@ -35,7 +35,7 @@ export default defineConfig(({ command }) => {
                     type: "module",
                 },
                 injectManifest: {
-                    globPatterns: ["**/*.{js,css,html,ico,png,svg}"],
+                    globPatterns: ["**/*.{js,css,html,ico,png,svg}", "assets/fa-*.woff2", "assets/inter-latin-*.woff2"],
                 },
             }),
         ],
