@@ -333,10 +333,79 @@ li[data-id] {
     line-height: 1.7;
     color: #374151;
     min-height: 10em;
-    outline: none;
     width: 100%;
     flex: 1;
 }
+
+/* ----- Toast UI editor inside the note ----- */
+#notatext .toastui-editor-defaultUI {
+    border: none;
+    font-family: inherit;
+}
+#notatext .toastui-editor-main-container {
+    line-height: inherit;
+    color: inherit;
+}
+#notatext .toastui-editor-contents h1,
+#notatext .toastui-editor-contents h2 { border-bottom: none; }
+#notatext .toastui-editor-toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 40; /* above the text (20) and its popups (30) */
+    background: #fff;
+}
+#notatext .toastui-editor-defaultUI-toolbar {
+    padding: 0 4px;
+    background: var(--bg);
+    border: 1px solid var(--gray-border);
+    border-radius: 6px;
+}
+/* Write/Preview tabs and image by URL are not used (external images are blocked by the CSP) */
+#notatext .toastui-editor-md-tab-container,
+#notatext .toastui-editor-popup-add-image .toastui-editor-tabs { display: none !important; /* over an inline style */ }
+/* The image description is only an alt text, never shown in the note */
+#notatext label[for="toastuiAltTextInput"],
+#toastuiAltTextInput { display: none !important; }
+#notatext .toastui-editor-toolbar button.jana-tool {
+    background: transparent;
+    color: #555;
+    font-size: 14px;
+}
+#notatext .toastui-editor-defaultUI:has(.toastui-editor-md-mode) button.jana-md {
+    background: var(--accent);
+    color: #fff;
+}
+#notatext .ProseMirror,
+#notatext .toastui-editor-contents {
+    font-family: inherit;
+    font-size: inherit;
+    line-height: inherit;
+    color: inherit;
+}
+#notatext .toastui-editor .ProseMirror,
+#notatext .toastui-editor-ww-container .ProseMirror { padding: 12px 0; }
+/* Room to click under a code block that ends the note */
+#notatext .toastui-editor-ww-container .ProseMirror:has(> .toastui-editor-ww-code-block:last-child) { padding-bottom: 3em; }
+#notatext .toastui-editor-contents p {
+    margin: 0;
+    color: inherit;
+    line-height: inherit;
+}
+/* Toast UI places these for its own smaller text: center them on our first line */
+#notatext .toastui-editor-contents ul > li:not(.task-list-item)::before { margin-top: calc(0.5lh - 2px); }
+#notatext .toastui-editor-contents .task-list-item::before { top: calc(0.5lh - 9px); }
+#notatext .toastui-editor-ww-code-block::after { line-height: 18px; }
+#notatext .toastui-editor-file-select-button {
+    width: auto;
+    white-space: nowrap;
+}
+#notatext .toastui-editor-contents a { cursor: pointer; }
+/* Tooltips must not block the menu below them; on touch screens they would stay open after a tap */
+#notatext .toastui-editor-tooltip { pointer-events: none; }
+@media (hover: none) {
+    #notatext .toastui-editor-tooltip { display: none !important; }
+}
+#notatext .toastui-editor-contents img { max-width: 100%; }
 .nota-actions {
     display: flex;
     gap: 8px;
@@ -475,7 +544,11 @@ li[data-id] {
 /* ===== Mobile ===== */
 @media (max-width: 767px) {
     .jana-logo { font-size: 18px; }
-    .jana-btn { padding: 8px 10px; font-size: 18px; }
+    /* Compact header: if it overflows, the whole page becomes wider than the screen */
+    .jana-header { gap: 4px; padding: 8px; }
+    .jana-version { display: none; }
+    .jana-user { gap: 4px; }
+    .jana-btn { padding: 8px 6px; font-size: 18px; }
     #userData { display: none; }
     .folder-name { font-size: 17px; }
     .folder-row { padding: 10px 12px; }
@@ -484,6 +557,13 @@ li[data-id] {
     .noteItem { padding: 10px 12px 10px 32px; }
     #notatitle { font-size: 22px; }
     #notatext { font-size: 18px; }
+    #notatext .toastui-editor-toolbar { top: 48px; /* below the sticky page header */ }
+    /* Tight enough to keep everything but the lists out of the "..." menu */
+    #notatext .toastui-editor-defaultUI-toolbar button { margin: 7px 0; }
+    #notatext .toastui-editor-popup {
+        left: 0 !important; /* over the inline position, which would push it off screen */
+        margin-left: 0;
+    }
     #notasave, #notadelete { padding: 12px 28px; font-size: 17px; }
     #mobileBack { font-size: 17px; padding: 12px 16px; }
     #searchInput { font-size: 17px; padding: 12px 14px; }

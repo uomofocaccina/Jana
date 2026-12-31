@@ -1,4 +1,4 @@
-Jana 0.11
+Jana 0.12
 Just Another Note Application.
 ===========================
 
@@ -20,6 +20,9 @@ Data is stored locally in the browser to ensure privacy and offline availability
 Features
 --------
 - Create, read, update, and delete notes.
+- Rich text editor: headings, bold, italic, strikethrough, lists, checklists, code blocks, links and images.
+- Notes are saved as plain Markdown: switch to the source with one click and edit it directly.
+- Paste Markdown to get formatted text, or paste images straight into a note.
 - Organize notes into folders.
 - Offline access.
 - Synchronization between devices via a private backend.
@@ -64,21 +67,3 @@ TODO / Roadmap
 - [x] Icon-based context menu for actions: new note, new folder, edit, delete
 - [ ] Favorites: mark notes/folders as favorites for quick access
 - [ ] WebSocket support for real-time note updates across devices
-
-Technologies Features
---------
-- Frontend: Plain Javascript, Vite, JSStore for local storage.
-- Backend: .NET for API and data synchronization.
-- Service Worker: Workbox for offline capabilities.
-
-Getting Started For Development
---------
-1. Start the Backend:
-   - Navigate to the backend directory: `cd backend`
-   - Run the .NET application: `dotnet run`
-2. Start the Frontend:
-    - Navigate to the frontend directory: `cd frontend`
-    - Install dependencies: `npm install`
-    - Start the development server: `npm run dev`
-3. Open your chrome browser and navigate to `http://localhost:5173` to access the application. (the debug work only with chrome)
-

@@ -1,8 +1,17 @@
-import { transformDateToUnix, writeLogsInPage } from "./utility.js";
+import { noteSnippet, stripImageData, transformDateToUnix, writeLogsInPage } from "./utility.js";
+import { getNoteText, openEditor } from "./editor.js";
 import { getDbSchema } from "./dbschema.js";
 
 const API_BASE_URL = import.meta.env.API_BASE_URL;
 console.log("API_BASE_URL:", API_BASE_URL);
+
+// Characters of the note shown under its title
+const SNIPPET_LENGTH = 60;
+const EDITOR_OPTIONS = {
+    maxImageSide: 1600, // px: bigger images are shrunk
+    maxNoteLength: 5 * 1024 * 1024, // characters, embedded images included
+    onError: writeError,
+};
 
 // These will be set by main.js
 const limitApi = window.limitApi || 10;
@@ -237,12 +246,14 @@ function toggleFolder(li, expandButton, rowDiv, item) {
 
 // Open the note editor in "add" mode, pre-filled for the given folder.
 async function newNoteInFolder(item) {
+    const folderPath = await getDirCompletePathFromId(item.id);
+    await showNoteSpace("add");
+    // No await from here on: see noteFromId
     document.getElementById("notaid").value = "";
     document.getElementById("notatitle").value = "";
-    document.getElementById("notatext").innerText = "";
     document.getElementById("notadirid").value = item.id;
-    document.getElementById("notadirectory").textContent = await getDirCompletePathFromId(item.id);
-    showNoteSpace("add");
+    document.getElementById("notadirectory").textContent = folderPath;
+    openEditor("", EDITOR_OPTIONS);
 }
 
 // Build the four context-menu actions for a folder. Reuses the existing
@@ -533,15 +544,15 @@ async function applyNoteBatch(notes) {
         if (existing) {
             const titleSpan = existing.querySelector(".note-title");
             if (titleSpan) titleSpan.textContent = note.title;
-            const rawText = (note.text || "").replace(/<[^>]+>/g, "").trim();
+            const snippet = noteSnippet(note.text, SNIPPET_LENGTH);
             let snippetSpan = existing.querySelector(".note-snippet");
-            if (rawText) {
+            if (snippet) {
                 if (!snippetSpan) {
                     snippetSpan = document.createElement("span");
                     snippetSpan.className = "note-snippet";
                     existing.appendChild(snippetSpan);
                 }
-                snippetSpan.textContent = rawText.slice(0, 60) + (rawText.length > 60 ? "…" : "");
+                snippetSpan.textContent = snippet;
             } else if (snippetSpan) {
                 snippetSpan.remove();
             }
@@ -1188,7 +1199,7 @@ function registerEvents() {
                 return;
             }
 
-            const filtered = await jsstoreCon.select({
+            const found = await jsstoreCon.select({
                 from: "Note",
                 where: [
                     {
@@ -1203,6 +1214,13 @@ function registerEvents() {
                     by: "timestamp",
                     type: "desc",
                 },
+            });
+
+            // Ignore matches that are only inside the base64 data of an embedded image
+            const filtered = found.filter((item) => {
+                if (!item.text.includes("data:image/")) return true;
+                const searchable = (item.title + "\n" + stripImageData(item.text)).toLowerCase();
+                return value.split("%").every((word) => searchable.includes(word));
             });
 
             if (filtered.length === 0) {
@@ -1234,8 +1252,7 @@ function registerEvents() {
 
                     const textSpan = document.createElement("div");
                     textSpan.classList.add("search-result-snippet");
-                    const rawSearchText = (item.text || "").replace(/<[^>]+>/g, "").trim();
-                    textSpan.textContent = rawSearchText.slice(0, 60) + (rawSearchText.length > 60 ? "…" : "");
+                    textSpan.textContent = noteSnippet(item.text, SNIPPET_LENGTH);
                     div.appendChild(textSpan);
                     div.appendChild(createNoteDate(item.timestamp));
 
@@ -1368,11 +1385,11 @@ async function writeSingleNote(dirId, title, noteId, text, timestamp) {
     titleSpan.textContent = title;
     liElement.appendChild(titleSpan);
 
-    const rawText = (text || "").replace(/<[^>]+>/g, "").trim();
-    if (rawText) {
+    const snippet = noteSnippet(text, SNIPPET_LENGTH);
+    if (snippet) {
         const snippetSpan = document.createElement("span");
         snippetSpan.className = "note-snippet";
-        snippetSpan.textContent = rawText.slice(0, 60) + (rawText.length > 60 ? "…" : "");
+        snippetSpan.textContent = snippet;
         liElement.appendChild(snippetSpan);
     }
     liElement.setAttribute("draggable", "true");
@@ -1400,21 +1417,23 @@ async function noteFromId(noteId) {
         },
     });
     //writeLogsInPage("Note found:", result);
+    const folderPath = await getDirCompletePathFromId(result[0].folder);
+    // The toolbar measures itself: create the editor only once the panel is visible
+    await showNoteSpace("edit");
+    // No await from here on: id and text must change together, or Save could write one note's text into another
     const notaid = document.getElementById("notaid");
     notaid.value = result[0].id;
     const notatitle = document.getElementById("notatitle");
     notatitle.value = result[0].title;
-    const notatext = document.getElementById("notatext");
-    notatext.innerText = result[0].text;
     const folderId = document.getElementById("notadirid");
     folderId.value = result[0].folder;
     const notadirectory = document.getElementById("notadirectory");
-    notadirectory.textContent = await getDirCompletePathFromId(result[0].folder);
+    notadirectory.textContent = folderPath;
     // Remove active class from all notes, add it to the selected one
     document.querySelectorAll(".noteItem.active").forEach(el => el.classList.remove("active"));
     const activeItem = document.querySelector(`li[note-id="${noteId}"]`);
     if (activeItem) activeItem.classList.add("active");
-    await showNoteSpace("edit");
+    openEditor(result[0].text, EDITOR_OPTIONS);
 }
 
 async function getDirCompletePathFromId(id) {
@@ -1500,11 +1519,10 @@ async function deleteNoteDb(notaid) {
 async function saveNote() {
     const notaid = document.getElementById("notaid");
     const notatitle = document.getElementById("notatitle").value;
-    const notatext = document.getElementById("notatext").innerText;
+    const notatext = getNoteText();
     const folderId = document.getElementById("notadirid").value;
 
-    const notatextRaw = document.getElementById("notatext").textContent.replace(/\s/g, "");
-    if (!notatextRaw) {
+    if (!notatext.replace(/<br>/g, "").trim()) {
         writeError("Note text cannot be empty.");
         return;
     }
@@ -1541,11 +1559,11 @@ async function saveNote() {
                 titleSpan.className = "note-title";
                 titleSpan.textContent = notatitle;
                 existingLi.appendChild(titleSpan);
-                const rawText = (notatext || "").replace(/<[^>]+>/g, "").trim();
-                if (rawText) {
+                const snippet = noteSnippet(notatext, SNIPPET_LENGTH);
+                if (snippet) {
                     const snippetSpan = document.createElement("span");
                     snippetSpan.className = "note-snippet";
-                    snippetSpan.textContent = rawText.slice(0, 60) + (rawText.length > 60 ? "…" : "");
+                    snippetSpan.textContent = snippet;
                     existingLi.appendChild(snippetSpan);
                 }
                 placeNote(existingLi.parentElement, existingLi, timestamp);
