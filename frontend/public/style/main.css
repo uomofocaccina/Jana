@@ -342,10 +342,6 @@ li[data-id] {
     border: none;
     font-family: inherit;
 }
-#notatext .toastui-editor-main-container {
-    line-height: inherit;
-    color: inherit;
-}
 #notatext .toastui-editor-contents h1,
 #notatext .toastui-editor-contents h2 { border-bottom: none; }
 #notatext .toastui-editor-toolbar {
@@ -360,12 +356,11 @@ li[data-id] {
     border: 1px solid var(--gray-border);
     border-radius: 6px;
 }
-/* Write/Preview tabs and image by URL are not used (external images are blocked by the CSP) */
+/* Not used: Write/Preview tabs, image by URL (blocked by the CSP), image description (an alt text, never shown) */
 #notatext .toastui-editor-md-tab-container,
-#notatext .toastui-editor-popup-add-image .toastui-editor-tabs { display: none !important; /* over an inline style */ }
-/* The image description is only an alt text, never shown in the note */
+#notatext .toastui-editor-popup-add-image .toastui-editor-tabs,
 #notatext label[for="toastuiAltTextInput"],
-#toastuiAltTextInput { display: none !important; }
+#toastuiAltTextInput { display: none !important; /* over an inline style */ }
 #notatext .toastui-editor-toolbar button.jana-tool {
     background: transparent;
     color: #555;
@@ -379,8 +374,10 @@ li[data-id] {
     opacity: 0.3;
     pointer-events: none;
 }
+#notatext .toastui-editor-main-container,
 #notatext .ProseMirror,
-#notatext .toastui-editor-contents {
+#notatext .toastui-editor-contents,
+#notatext .toastui-editor-contents p {
     font-family: inherit;
     font-size: inherit;
     line-height: inherit;
@@ -390,11 +387,7 @@ li[data-id] {
 #notatext .toastui-editor-ww-container .ProseMirror { padding: 12px 0; }
 /* Room to click under a code block that ends the note */
 #notatext .toastui-editor-ww-container .ProseMirror:has(> .toastui-editor-ww-code-block:last-child) { padding-bottom: 3em; }
-#notatext .toastui-editor-contents p {
-    margin: 0;
-    color: inherit;
-    line-height: inherit;
-}
+#notatext .toastui-editor-contents p { margin: 0; }
 /* Toast UI places these for its own smaller text: center them on our first line */
 #notatext .toastui-editor-contents ul > li:not(.task-list-item)::before { margin-top: calc(0.5lh - 2px); }
 #notatext .toastui-editor-contents .task-list-item::before { top: calc(0.5lh - 9px); }

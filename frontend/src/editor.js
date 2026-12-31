@@ -58,7 +58,6 @@ function createEditor(mode, { maxImageSide, maxNoteLength, onError }) {
         autofocus: false,
         hideModeSwitch: true,
         usageStatistics: false, // it would send the hostname to Google Analytics
-        linkAttributes: { target: "_blank", rel: "noopener noreferrer" },
         toolbarItems: toolbarItems(),
         hooks: {
             addImageBlobHook: async (blob, insert) => {
@@ -79,16 +78,10 @@ function createEditor(mode, { maxImageSide, maxNoteLength, onError }) {
     });
     editor = newEditor;
 
-    newEditor.addCommand("wysiwyg", "toggleMarkdown", () => {
-        newEditor.changeMode("markdown");
-        return true;
-    });
-    newEditor.addCommand("markdown", "toggleMarkdown", () => {
-        newEditor.changeMode("wysiwyg");
-        return true;
-    });
+    newEditor.addCommand("wysiwyg", "toggleMarkdown", () => newEditor.changeMode("markdown"));
+    newEditor.addCommand("markdown", "toggleMarkdown", () => newEditor.changeMode("wysiwyg"));
     newEditor.addCommand("wysiwyg", "clearFormatting", clearFormatting);
-    newEditor.addCommand("markdown", "clearFormatting", () => false); // the symbols are plain text there
+    newEditor.addCommand("markdown", "clearFormatting", () => {}); // the symbols are plain text there
     newEditor.on("changeMode", () => clearHistory(newEditor));
     clearHistory(newEditor);
 }
@@ -119,8 +112,8 @@ function openLink(event) {
     event.preventDefault();
     let href = link.getAttribute("href").trim();
     if (!/^[a-z][a-z\d+.-]*:/i.test(href)) href = "https://" + href;
-    // Toast UI does not filter javascript: links
-    if (/^(https?|mailto):/i.test(href)) window.open(href, "_blank", "noopener,noreferrer");
+    // Toast UI does not filter javascript: links, and a link can also be empty
+    if (/^(https?:\/\/[^/]|mailto:)/i.test(href)) window.open(href, "_blank", "noopener,noreferrer");
 }
 
 // Toast UI leaves a code block only with the down arrow, missing on phones: do it also with Enter after two empty lines
@@ -183,7 +176,6 @@ function clearFormatting(_, state, dispatch, view) {
     }
     dispatch(tr);
     view.focus();
-    return true;
 }
 
 // The blocks that replace a node: selected text comes out of lists and quotes, the rest stays inside them
