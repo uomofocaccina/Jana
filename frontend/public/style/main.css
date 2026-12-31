@@ -375,6 +375,10 @@ li[data-id] {
     background: var(--accent);
     color: #fff;
 }
+#notatext .toastui-editor-defaultUI:has(.toastui-editor-md-mode) button.jana-clear {
+    opacity: 0.3;
+    pointer-events: none;
+}
 #notatext .ProseMirror,
 #notatext .toastui-editor-contents {
     font-family: inherit;

@@ -36,13 +36,14 @@ function lettersOf(text) {
 function toolbarItems() {
     const styles = ["heading", "bold", "italic", "strike"];
     const code = { name: "codeblock", tooltip: "Code block", command: "codeBlock", state: "codeBlock", className: "jana-tool fa-solid fa-code" };
+    const clear = { name: "clear", tooltip: "Clear formatting", command: "clearFormatting", className: "jana-tool jana-clear fa-solid fa-text-slash" };
     const lists = ["ul", "ol", "task", code];
     const inserts = ["link", "image"];
     const markdown = [{ name: "markdown", tooltip: "Show markdown", command: "toggleMarkdown", text: "MD", className: "jana-tool jana-md" }];
     // What does not fit goes in the "..." menu starting from the end: on small screens let it be the lists.
     // One group, because next to a divider Toast UI moves the wrong button
     const isMobile = window.matchMedia("(max-width: 767px)").matches;
-    return isMobile ? [[...styles, ...inserts, ...markdown, ...lists]] : [styles, lists, inserts, markdown];
+    return isMobile ? [[...styles, ...inserts, ...markdown, ...lists, clear]] : [[...styles, clear], lists, inserts, markdown];
 }
 
 function createEditor(mode, { maxImageSide, maxNoteLength, onError }) {
@@ -86,6 +87,8 @@ function createEditor(mode, { maxImageSide, maxNoteLength, onError }) {
         newEditor.changeMode("wysiwyg");
         return true;
     });
+    newEditor.addCommand("wysiwyg", "clearFormatting", clearFormatting);
+    newEditor.addCommand("markdown", "clearFormatting", () => false); // the symbols are plain text there
     newEditor.on("changeMode", () => clearHistory(newEditor));
     clearHistory(newEditor);
 }
@@ -148,6 +151,78 @@ function addLineAt(view, position, tr) {
     tr.setSelection(view.state.selection.constructor.near(tr.doc.resolve(position + 1)));
     view.dispatch(tr.scrollIntoView());
     view.focus();
+}
+
+// Turns the selected blocks, or the one with the cursor, into plain paragraphs. Images and tables stay
+function clearFormatting(_, state, dispatch, view) {
+    const { selection, tr } = state;
+    const { $from, empty } = selection;
+    const from = empty ? $from.start() : selection.from;
+    const to = empty ? $from.end() : selection.to;
+    tr.removeMark(from, to).setStoredMarks([]);
+
+    const oldBlocks = [];
+    const blocks = [];
+    let start = 0;
+    tr.doc.forEach((node, pos) => {
+        if (pos + node.nodeSize <= from || pos >= to + 1) return;
+        if (!oldBlocks.length) start = pos;
+        oldBlocks.push(node);
+        blocks.push(...plainBlocks(node, pos, from, to));
+    });
+
+    if (blocks.some(({ node }, i) => node !== oldBlocks[i])) {
+        const nodes = blocks.map(({ node }) => node);
+        const sizeOf = (list) => list.reduce((size, node) => size + node.nodeSize, start);
+        const isPlain = blocks.map(({ plain }) => plain);
+        tr.replaceWith(start, sizeOf(oldBlocks), nodes);
+        // Keep the converted text selected, or the cursor at its end
+        const last = selection.constructor.near(tr.doc.resolve(sizeOf(nodes.slice(0, isPlain.lastIndexOf(true) + 1)) - 1), -1);
+        const first = tr.doc.resolve(sizeOf(nodes.slice(0, isPlain.indexOf(true))) + 1);
+        tr.setSelection(empty ? last : last.constructor.between(first, last.$to));
+    }
+    dispatch(tr);
+    view.focus();
+    return true;
+}
+
+// The blocks that replace a node: selected text comes out of lists and quotes, the rest stays inside them
+function plainBlocks(node, pos, from, to) {
+    const { paragraph } = node.type.schema.nodes;
+    if (node.isTextblock) {
+        const start = pos + 1;
+        const end = start + node.content.size;
+        const isSelected = start === end ? from <= start && to >= start : from < end && to > start;
+        if (!isSelected) return [{ node, plain: false }];
+        if (node.type === paragraph) return [{ node, plain: true }];
+        if (!node.type.spec.code) return [{ node: paragraph.create(null, node.content), plain: true }];
+        return node.textContent.split("\n").map((line) => ({ node: paragraph.create(null, line ? node.type.schema.text(line) : null), plain: true }));
+    }
+    if (node.isLeaf || node.type.name === "table") return [{ node, plain: false }];
+
+    const children = [];
+    node.forEach((child, offset) => children.push(...plainBlocks(child, pos + 1 + offset, from, to)));
+    if (!children.some(({ plain }) => plain)) return [{ node, plain: false }];
+
+    const fits = (nodes) => node.type.validContent(node.content.constructor.from(nodes));
+    const result = [];
+    let kept = [];
+    const closeKept = () => {
+        if (kept.length) result.push({ node: node.copy(node.content.constructor.from(kept)), plain: false });
+        kept = [];
+    };
+    for (const child of children) {
+        // A nested list whose own item was cleared does not fit here anymore: it comes out too
+        if (!child.plain && fits([...kept, child.node])) {
+            kept.push(child.node);
+        } else {
+            closeKept();
+            if (!child.plain && fits([child.node])) kept.push(child.node);
+            else result.push(child);
+        }
+    }
+    closeKept();
+    return result;
 }
 
 // Toast UI pastes markdown as literal text: in visual mode turn it into formatted text
